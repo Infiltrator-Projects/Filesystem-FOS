@@ -1,8 +1,10 @@
-# Fosfat development qualification
+# Smaky FOS development qualification
+
+> **Canonical naming — Smaky FOS.** This repository is named Filesystem-FOS after the native filesystem; Fosfat/libfosfat is the historical decoder/source reference, not the filesystem name. The existing code and build still use legacy `fosfat` / `FOSFAT.so` identifiers and the Fosfat documentation paths. These are retained as accurate references to current source and historical artifacts until code, package and consumer identities are migrated. Renaming the repository does not expand its current read-only implementation or qualification.
 
 Native Smaky FOS reader: floppy/hard-disk geometry, checked BD/BL chains, fragmented files, nested directories, ASCII names and volume label. Encoded entries remain enumerable but encoded reads are refused. No allocation query; zero mount free bytes is not a measured free-space count.
 
-[Passing hosted, freestanding and sanitizer CI](https://github.com/Infiltrator-Projects/Filesystem-Fosfat/actions/runs/45972231768) at `4ece8bed7cdb39da35c8761ef23b5297ab0d39ca`.
+[Passing hosted, freestanding and sanitizer CI](https://github.com/Infiltrator-Projects/Filesystem-FOS/actions/runs/45972231768) at `4ece8bed7cdb39da35c8761ef23b5297ab0d39ca`.
 
 Constructed media only; historical Smaky media, MOS, non-ASCII names, link target decoding, allocation accounting and signed boot remain unqualified.
 

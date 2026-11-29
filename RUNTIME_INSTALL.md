@@ -1,3 +1,5 @@
-# Fosfat native installation
+# Smaky FOS native installation
+
+> **Canonical naming — Smaky FOS.** This repository is named Filesystem-FOS after the native filesystem; Fosfat/libfosfat is the historical decoder/source reference, not the filesystem name. The existing code and build still use legacy `fosfat` / `FOSFAT.so` identifiers and the Fosfat documentation paths. These are retained as accurate references to current source and historical artifacts until code, package and consumer identities are migrated. Renaming the repository does not expand its current read-only implementation or qualification.
 
 The runtime release builds the read-only Common V2 provider at the pinned source revision and installs `/System/Filesystems/FOSFAT.so` and `/System/Resources/Documentation/Filesystem-Fosfat.pdf`. Unsupported operations are not advertised. Native compilation uses CPU-specific optimisation; no PGO or physical firmware qualification is claimed. The earlier documentation-only package, if published, is superseded by this higher-version runtime package of the same identity.

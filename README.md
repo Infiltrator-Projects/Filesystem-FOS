@@ -1,4 +1,6 @@
-# Filesystem-Fosfat
+# Filesystem-FOS
+
+> **Canonical naming — Smaky FOS.** This repository is named Filesystem-FOS after the native filesystem; Fosfat/libfosfat is the historical decoder/source reference, not the filesystem name. The existing code and build still use legacy `fosfat` / `FOSFAT.so` identifiers and the Fosfat documentation paths. These are retained as accurate references to current source and historical artifacts until code, package and consumer identities are migrated. Renaming the repository does not expand its current read-only implementation or qualification.
 
 ## 1. Purpose and format scope
 
@@ -22,7 +24,7 @@ The target installation is `/System/Filesystems/FOSFAT.so` and `/System/Resource
 
 ## 6. Qualification and limitations
 
-[Passing exact-revision CI](https://github.com/Infiltrator-Projects/Filesystem-Fosfat/actions/runs/45972231768) at `4ece8bed7cdb39da35c8761ef23b5297ab0d39ca`. Constructed media only; historical Smaky media, MOS, non-ASCII names, link target decoding, allocation accounting and signed boot remain unqualified. Write, format, repair, defragmentation and production packages remain outstanding.
+[Passing exact-revision CI](https://github.com/Infiltrator-Projects/Filesystem-FOS/actions/runs/45972231768) at `4ece8bed7cdb39da35c8761ef23b5297ab0d39ca`. Constructed media only; historical Smaky media, MOS, non-ASCII names, link target decoding, allocation accounting and signed boot remain unqualified. Write, format, repair, defragmentation and production packages remain outstanding.
 
 ## 7. Technical references and provenance
 

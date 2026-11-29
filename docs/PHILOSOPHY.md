@@ -1,6 +1,8 @@
 # Engineering Philosophy
 
-Filesystem-Fosfat adopts the [Infiltrator Engineering Philosophy](https://github.com/Infiltrator-Projects/Libraries/blob/main/docs/PHILOSOPHY.md). Engineering excellence, reliability, disciplined simplicity and postgraduate-level reasoning govern source and documentation.
+> **Canonical naming — Smaky FOS.** This repository is named Filesystem-FOS after the native filesystem; Fosfat/libfosfat is the historical decoder/source reference, not the filesystem name. The existing code and build still use legacy `fosfat` / `FOSFAT.so` identifiers and the Fosfat documentation paths. These are retained as accurate references to current source and historical artifacts until code, package and consumer identities are migrated. Renaming the repository does not expand its current read-only implementation or qualification.
+
+Filesystem-FOS adopts the [Infiltrator Engineering Philosophy](https://github.com/Infiltrator-Projects/Libraries/blob/main/docs/PHILOSOPHY.md). Engineering excellence, reliability, disciplined simplicity and postgraduate-level reasoning govern source and documentation.
 
 ## Ownership and ABI
 
