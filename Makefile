@@ -12,7 +12,7 @@ BASE = -std=c11 -Wall -Wextra -Werror -I$(COMMON_INCLUDE)
 SRC = native/filesystems/fosfat/fosfat.c
 .PHONY: all check clean
 all: build/FOSFAT.so
-build/FOSFAT.so: $(SRC) Makefile $(BYTE_OBJECT)
+build/FOSFAT.so: $(SRC) $(wildcard native/filesystems/fosfat/*.h) Makefile $(BYTE_OBJECT)
 	mkdir -p build
 	$(CC) $(BASE) $(CFLAGS) -fPIC -fvisibility=hidden -shared $(MODULE_FLAGS) -o $@ $< $(BYTE_OBJECT)
 ifeq ($(findstring -fsanitize=,$(CFLAGS)),)
@@ -21,7 +21,10 @@ endif
 build/test_fosfat: tests/test_fosfat.c Makefile
 	mkdir -p build
 	$(CC) $(BASE) $(CFLAGS) -o $@ $< -ldl
-check: all build/test_fosfat
+build/test_original: tests/test_original.c Makefile
+	mkdir -p build
+	$(CC) $(BASE) $(CFLAGS) -o $@ $< -ldl
+check: all build/test_fosfat build/test_original
 	build/test_fosfat ./build/FOSFAT.so
 clean:
 	rm -rf build

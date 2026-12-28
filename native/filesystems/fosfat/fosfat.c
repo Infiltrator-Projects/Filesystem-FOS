@@ -11,7 +11,7 @@
 #include <stddef.h>
 #include <stdatomic.h>
 enum {B=256,MAX_NAME=16,SLOTS=8,MAX_BLOCKS=64*1024*1024,MAX_CHAIN=4096,MAX_ENTRIES=262144};
-typedef struct {IfsFsHostRuntimeV2 host;uint32_t boot,blocks,variant,chk;char label[17];uintptr_t token;} Volume;
+typedef struct {IfsFsHostRuntimeV2 host;uint32_t boot,blocks,variant,chk,indexed;char label[17];uintptr_t token;} Volume;
 typedef struct {uint32_t id,type,bytes,flags,blocks;char rawname[17];} Node;
 typedef struct {Node node;uint32_t length;char name[MAX_NAME+1];} Entry;
 static Volume slots[SLOTS];static uintptr_t generation;
@@ -95,14 +95,19 @@ static int walk(const Volume*v,const Node*n,Extent cb,void*ctx,uint32_t*blocks,u
     if(n->type==IFS_FS_ENTRY_FILE&&(length!=n->bytes||total!=n->blocks))return IFS_FS_CORRUPT;
     *blocks=total;*bytes=length;return IFS_FS_OK;
 }
-typedef struct {const Node*dir;const char*name;uint32_t length,index,count,found,prev,next;Entry entry;} Search;
+typedef struct {const Node*dir;const char*name;uint32_t length,index,count,found,prev,next,indexed;Entry entry;} Search;
 static int bl(const Volume*v,uint32_t start,uint32_t run,uint32_t size,void*ctx)
 {
     (void)size;Search*s=ctx;
     for(uint32_t i=0;i<run;++i){
         uint32_t id=start+i;uint8_t p[B];int rc=rd(v,id,p);if(rc)return rc;
-        if(be32(p+244)!=v->chk||be32(p+248)!=s->prev||
-           (s->prev&&s->next!=id))return IFS_FS_CORRUPT;
+        if(be32(p+244)!=v->chk)return IFS_FS_CORRUPT;
+        /* Indexed catalogues use group positions and -1 as the
+         * no-predecessor sentinel. They are not physical lists. */
+        if(s->indexed){
+            uint32_t next=be32(p+240),prev=be32(p+248);
+            if(next>=v->blocks||(prev!=UINT32_MAX&&prev>=v->blocks))return IFS_FS_CORRUPT;
+        }else if(be32(p+248)!=s->prev||(s->prev&&s->next!=id))return IFS_FS_CORRUPT;
         s->prev=id;s->next=be32(p+240);
         for(unsigned j=0;j<4;++j){
             const uint8_t*e=p+60*j;uint32_t flags=be32(e+18);
@@ -112,7 +117,7 @@ static int bl(const Volume*v,uint32_t start,uint32_t run,uint32_t size,void*ctx)
             for(uint32_t k=0;k<x.length;++k)x.name[k]=(char)lower((uint8_t)x.name[k]);
             x.node.id=be32(e+50);x.node.bytes=be32(e+54);x.node.blocks=be32(e+22);x.node.flags=flags;
             x.node.type=flags&0x1000?IFS_FS_ENTRY_DIRECTORY:flags&0x1000000?IFS_FS_ENTRY_LINK:IFS_FS_ENTRY_FILE;
-            if(!x.node.id||x.node.id>=v->blocks||x.node.id==s->dir->id)return IFS_FS_CORRUPT;
+            if((!x.node.id&&(x.node.bytes||x.node.blocks||x.node.type!=IFS_FS_ENTRY_FILE))||x.node.id>=v->blocks||x.node.id==s->dir->id)return IFS_FS_CORRUPT;
             if(x.node.type==IFS_FS_ENTRY_DIRECTORY&&x.length>4&&eq(x.name+x.length-4,".dir",4)){
                 x.length-=4;x.name[x.length]=0;
             }
@@ -131,9 +136,11 @@ static int child(const Volume*v,const Node*dir,const char*name_,uint32_t len,uin
     if(dir->type!=IFS_FS_ENTRY_DIRECTORY)return IFS_FS_NOT_FOUND;
     if(dir->flags&0x20000)return IFS_FS_UNSUPPORTED;
     Search s={.dir=dir,.name=name_,.length=len,.index=index};
-    uint32_t blocks;uint64_t bytes;int rc=walk(v,dir,bl,&s,&blocks,&bytes);
+    uint8_t d[B];int rc=rd(v,dir->id,d);if(rc)return rc;
+    s.indexed=be16(d+242);
+    uint32_t blocks;uint64_t bytes;rc=walk(v,dir,bl,&s,&blocks,&bytes);
     if(rc)return rc;
-    if(s.next)return IFS_FS_CORRUPT;
+    if(!s.indexed&&s.next)return IFS_FS_CORRUPT;
     if(!s.found)return name_?IFS_FS_NOT_FOUND:IFS_FS_END;
     /* The native link record embeds a platform-specific device prefix.
      * Expose its type but do not manufacture a portable link target. */
@@ -165,6 +172,12 @@ static int root(const Volume*v,Node*n)
 {
     (void)v;*n=(Node){.id=1,.type=IFS_FS_ENTRY_DIRECTORY};return IFS_FS_OK;
 }
+static unsigned sum_name(const char *s,unsigned n)
+{
+    unsigned sum=0;
+    for(unsigned i=0;i<n;i++)sum+=s[i]>='a'&&s[i]<='z'?(unsigned)(s[i]-32):(uint8_t)s[i];
+    return sum;
+}
 static int candidate(const Volume*host,uint32_t boot,Volume*out)
 {
     Volume v=*host;v.boot=boot;v.variant=boot==16?1:2;
@@ -175,13 +188,30 @@ static int candidate(const Volume*host,uint32_t boot,Volume*out)
     uint8_t p[B],q[B],z[B];int rc=rd(&v,1,p);if(rc)return rc;
     /* FOS has no universal magic. Require the SYS_LIST description
      * name, its fixed first list block, and matching nonzero check ID. */
-    if(be32(p+10)!=2||!be16(p+8)||be16(p+8)>42||!eq((const char*)p+178,"sys_list",8)||p[186])
+    v.indexed=be16(p+242);
+    if(be32(p+10)!=2||!be16(p+8)||be16(p+8)>42||
+       (v.indexed?(!p[194]||!be16(p+244)||v.indexed>be16(p+244)):
+       (!eq((const char*)p+178,"sys_list",8)||p[186])))
         return IFS_FS_NOT_FOUND;
     v.chk=be32(p+246);if(!v.chk)return IFS_FS_CORRUPT;
     rc=rd(&v,2,q);if(rc)return rc;
     rc=rd(&v,0,z);if(rc)return rc;
-    if(be32(q+244)!=v.chk||be32(z+60)!=v.chk||z[236])return IFS_FS_CORRUPT;
-    if(z[44]!=255){
+    if(be32(q+244)!=v.chk||(!v.indexed&&be32(z+60)!=v.chk)||z[236])return IFS_FS_CORRUPT;
+    if(v.indexed){
+        /* The descriptor can have a blank name and block zero can
+         * contain just a device name. Prove the SYS_LIST self-link. */
+        unsigned b=2+sum_name("SYS_LIST",8)%v.indexed;
+        if(b>=2u+p[194])return IFS_FS_UNSUPPORTED;
+        rc=rd(&v,b,q);if(rc)return rc;
+        unsigned found=0;
+        for(unsigned i=0;i<4;i++){
+            const uint8_t *e=q+60*i;
+            if(eq((const char*)e,"SYS_LIST",8)&&!e[8]&&e[16]==0x81&&
+               (be32(e+18)&0x1000)&&be32(e+50)==1)found++;
+        }
+        if(found!=1||be32(q+244)!=v.chk)return IFS_FS_CORRUPT;
+    }
+    if(z[44]!=255&&(!v.indexed||z[44]!=':')){
         for(unsigned i=0;i<16&&z[44+i];++i){
             if(z[44+i]<32||z[44+i]>=127)return IFS_FS_UNSUPPORTED;
             v.label[i]=(char)z[44+i];

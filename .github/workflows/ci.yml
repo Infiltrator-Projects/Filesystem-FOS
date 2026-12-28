@@ -20,6 +20,12 @@ jobs:
       - run: |
           test "$(git hash-object Libraries/include/infiltratr/filesystem_module_v2.h)" = 90730b68a53ecf6a6e304c789501f29c17c728c7
           make check
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/SMUG-2-0/SmakyInfini-Sources/2b52eaf2658deee3b06a76077460fc86509937ed/Smaky400/binaries/400_BOOT.DI -o build/floppy.di
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/SMUG-2-0/smaky-apps/b0c909d366a92d486ad3559c1fde0187bc07dd01/_di/hf24_epsitec_dr_1991.08.27_toto.zip -o build/hard.zip
+          echo '9395d030c2cb736202a54fa672eb1604304a128fb3ec52c0690e97bc1c343c8f  build/floppy.di' | sha256sum -c -
+          echo '641bd101d5055a52002643c8b2d85cf93c702d006724717b560b2b1ce5e21213  build/hard.zip' | sha256sum -c -
+          python3 -c "import zipfile; open('build/hard.di','wb').write(zipfile.ZipFile('build/hard.zip').read('hf24_epsitec_dr_1991.08.27_toto.di'))"
+          build/test_original ./build/FOSFAT.so build/floppy.di build/hard.di
           make clean
           make CFLAGS="-O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer" check
 
