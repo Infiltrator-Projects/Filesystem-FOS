@@ -5,12 +5,15 @@
  * in memory include the boot area. On-disk addresses exclude it.
  */
 enum {BOOT=32, BUCKETS=31, LIST=62, FREE_BD=64, FREE_MAP=65,
-      FILES=20, RUNS=96, NAME_LIMIT=16, MAX_DATA=262144, BD_LIMIT=32};
+      FILES=4*BUCKETS-2, NAME_LIMIT=16,
+      /* Keep the original start of the data area for existing disks. */
+      DESCRIPTION_BLOCKS=1280, SPANS_PER_BLOCK=42};
 typedef struct {unsigned at,n;} Run;
 typedef struct {
     char name[17];unsigned len,size,count,slot,desc;
     uint8_t stamp[6];
-    Run run[RUNS];
+    Run *run;
+    unsigned capacity;
 } File;
 typedef struct {
     unsigned end,first,mapblocks,free;
@@ -71,16 +74,45 @@ static void geometry(const Volume *v,State *s)
 {
     s->end=v->blocks+BOOT;
     s->mapblocks=blocks(10+(v->blocks+7)/8);
-    s->first=BOOT+FREE_MAP+s->mapblocks+2*FILES*BD_LIMIT;
+    s->first=BOOT+FREE_MAP+s->mapblocks+DESCRIPTION_BLOCKS;
 }
-static int add_run(File *f,unsigned at,unsigned n)
+static void release_runs(const Volume *v,State *s)
+{
+    for(unsigned j=0;j<FILES;j++)release(v,s->file[j].run);
+}
+static void discard(const Volume *v,State *s)
+{
+    if(s){release_runs(v,s);release(v,s);}
+}
+static int equal_file(const File *a,const File *b)
+{
+    File x=*a,y=*b;
+    x.run=y.run=NULL;
+    x.capacity=y.capacity=0;
+    return same(&x,&y,sizeof(x))&&(!a->count||same(a->run,b->run,a->count*sizeof(Run)));
+}
+static int equal_state(const State *a,const State *b)
+{
+    if(a->end!=b->end||a->first!=b->first||a->mapblocks!=b->mapblocks||a->free!=b->free)return 0;
+    for(unsigned i=0;i<FILES;i++)if(!equal_file(a->file+i,b->file+i))return 0;
+    return 1;
+}
+static int add_run(const Volume *v,File *f,unsigned at,unsigned n)
 {
     if(!n)return 0;
     if(f->count){
         Run *r=f->run+f->count-1;
         if(r->at+r->n==at){r->n+=n;return 0;}
     }
-    if(f->count==RUNS)return IFS_FS_NO_SPACE;
+    if(f->count==f->capacity){
+        unsigned cap=f->capacity?2*f->capacity:4;
+        if(cap>DESCRIPTION_BLOCKS*SPANS_PER_BLOCK)cap=DESCRIPTION_BLOCKS*SPANS_PER_BLOCK;
+        if(cap==f->capacity)return IFS_FS_NO_SPACE;
+        Run *r=reserve(v,cap*sizeof(*r));
+        if(!r)return IFS_FS_NO_MEMORY;
+        if(f->count)copy(r,f->run,f->count*sizeof(*r));
+        release(v,f->run);f->run=r;f->capacity=cap;
+    }
     f->run[f->count++]=(Run){at,n};return 0;
 }
 static unsigned descriptors(const File *f)
@@ -91,7 +123,7 @@ static unsigned descriptors(const File *f)
 static int records(const Volume *v,const File *f,int verify)
 {
     unsigned count=descriptors(f),index=0,done=0,total=0;
-    if(count>BD_LIMIT)return IFS_FS_NO_SPACE;
+    if(count>DESCRIPTION_BLOCKS)return IFS_FS_NO_SPACE;
     if(!count)return f->size||f->desc?IFS_FS_CORRUPT:0;
     for(unsigned j=0;j<count;j++){
         uint8_t p[B]={0};
@@ -172,7 +204,7 @@ static int bitmap(const Volume *v,State *s,uint8_t *p)
     for(unsigned i=0;i<FILES;i++){
         const File *f=s->file+i;if(!f->len)continue;
         unsigned n=descriptors(f),count=0;
-        if(n>BD_LIMIT||(n&&(f->desc<reserved||f->desc+n>s->first-BOOT)))return IFS_FS_CORRUPT;
+        if(n>DESCRIPTION_BLOCKS||(n&&(f->desc<reserved||f->desc>s->first-BOOT-n)))return IFS_FS_CORRUPT;
         rc=claim(p,f->desc,n);if(rc)return rc;
         for(unsigned j=0;j<f->count;j++){
             Run r=f->run[j];

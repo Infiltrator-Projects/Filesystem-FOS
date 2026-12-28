@@ -29,17 +29,30 @@ static int lookup(const State *s,const char *path,unsigned *len)
 }
 static State *clone_state(const Volume *v)
 {
-    State *s=reserve(v,sizeof(*s));if(s)copy(s,v->state,sizeof(*s));
+    State *s=reserve(v,sizeof(*s));if(!s)return NULL;
+    const State *old=v->state;
+    copy(s,old,sizeof(*s));
+    for(unsigned j=0;j<FILES;j++)s->file[j].run=NULL;
+    for(unsigned j=0;j<FILES;j++){
+        File *f=s->file+j;
+        f->capacity=f->count;
+        if(!f->count)continue;
+        f->run=reserve(v,f->count*sizeof(Run));
+        if(!f->run){discard(v,s);return NULL;}
+        copy(f->run,old->file[j].run,f->count*sizeof(Run));
+    }
     return s;
 }
 static int submit(Volume *v,State *s)
 {
-    for(unsigned i=0;i<FILES;i++){
-        File *f=s->file+i;zero(f->run+f->count,(RUNS-f->count)*sizeof(Run));
-    }
     int rc=commit_state(v,s);
-    if(!rc)copy(v->state,s,sizeof(*s));
-    release(v,s);return rc;
+    if(rc)discard(v,s);
+    else{
+        release_runs(v,v->state);
+        copy(v->state,s,sizeof(*s));
+        release(v,s);
+    }
+    return rc;
 }
 static int change_entry(Volume *v,const char *src,const char *dest,uint32_t type)
 {
@@ -69,7 +82,7 @@ static int change_entry(Volume *v,const char *src,const char *dest,uint32_t type
         for(;j<FILES;j++)if(j!=(unsigned)i&&s->file[j].len&&s->file[j].slot==group*4+slot)break;
         if(j==FILES)break;
     }
-    if(slot==4){release(v,next);return IFS_FS_NO_SPACE;}
+    if(slot==4){discard(v,next);return IFS_FS_NO_SPACE;}
     f->slot=group*4+slot;zero(f->name,sizeof(f->name));
     f->len=n;copy(f->name,(dest?dest:src)+1,n+1);
     return submit(v,next);
@@ -81,6 +94,7 @@ static int remove_impl(Volume *v,const char *path)
     unsigned n=0;int i=lookup(v->state,path,&n);
     if(i<0)return i==-2?IFS_FS_INVALID:IFS_FS_NOT_FOUND;
     State *s=clone_state(v);if(!s)return IFS_FS_NO_MEMORY;
+    release(v,s->file[i].run);
     zero(s->file+i,sizeof(File));return submit(v,s);
 }
 /* A candidate span may intersect several files or previous plan
@@ -117,12 +131,12 @@ static unsigned choose(const State *s,const Plan *q,unsigned n)
 }
 static int vacant(const State *s,const Plan *q,unsigned b,unsigned n)
 {return b>=s->first&&b<=s->end&&n<=s->end-b&&!conflict_end(s,q,b,n);}
-static int subrange(const File *f,File *next,unsigned start,unsigned end)
+static int subrange(const Volume *v,const File *f,File *next,unsigned start,unsigned end)
 {
     unsigned at=0;
     for(unsigned j=0;j<f->count&&at<end;j++){
         unsigned stop=at+f->run[j].n,a=at>start?at:start,b=stop<end?stop:end;
-        if(a<b){int rc=add_run(next,f->run[j].at+a-at,b-a);if(rc)return rc;}
+        if(a<b){int rc=add_run(v,next,f->run[j].at+a-at,b-a);if(rc)return rc;}
         at=stop;
     }
     return at<end?IFS_FS_CORRUPT:0;
@@ -143,10 +157,10 @@ static int replace(Volume *v,unsigned i,uint64_t at,const uint8_t *src,
     State *s=clone_state(v);if(!s)return IFS_FS_NO_MEMORY;
     File *f=s->file+i;f->size=size;f->count=0;
     if(!dest)date_stamp(v,f->stamp);
-    int rc=subrange(old,f,0,first);
-    if(!rc)rc=add_run(f,start,count);
-    if(!rc&&total>end)rc=subrange(old,f,end,total);
-    uint8_t *page=reserve(v,65536);if(!page){release(v,s);return IFS_FS_NO_MEMORY;}
+    int rc=subrange(v,old,f,0,first);
+    if(!rc)rc=add_run(v,f,start,count);
+    if(!rc&&total>end)rc=subrange(v,old,f,end,total);
+    uint8_t *page=reserve(v,65536);if(!page){discard(v,s);return IFS_FS_NO_MEMORY;}
     for(unsigned j=0;!rc&&j<count;){
         unsigned batch=count-j;if(batch>65536/B)batch=65536/B;
         unsigned lo=(first+j)*B,hi=lo+batch*B;
@@ -163,7 +177,7 @@ static int replace(Volume *v,unsigned i,uint64_t at,const uint8_t *src,
         j+=batch;
     }
     release(v,page);
-    if(rc){release(v,s);return rc;}
+    if(rc){discard(v,s);return rc;}
     return submit(v,s);
 }
 enum { BATCH=2u<<20 };
@@ -181,8 +195,9 @@ static int change_data(Volume *v,const char *path,uint64_t at,const void *src,un
 {
     int rc=writable(v);if(rc)return rc;
     if(!src&&n)return IFS_FS_INVALID;
-    if(at>MAX_DATA*B||n>MAX_DATA*B-at)return IFS_FS_NO_SPACE;
     State *s=v->state;unsigned len;
+    uint64_t available=(uint64_t)(s->end-s->first)*B;
+    if(at>available||n>available-at)return IFS_FS_NO_SPACE;
     int i=lookup(s,path,&len);
     if(i<0)return i==-2?IFS_FS_INVALID:IFS_FS_NOT_FOUND;
     File *f=s->file+i;

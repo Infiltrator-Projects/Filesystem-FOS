@@ -58,7 +58,7 @@ int main(int argc,char **argv)
     const IfsFsCoreOpsV2 *core=(const void*)ifs_fs_group_v2(api,IFS_FS_GROUP_CORE);
     const IfsFsVolumeOpsV2 *vol=(const void*)ifs_fs_group_v2(api,IFS_FS_GROUP_VOLUME);
     if(!core || !vol || !vol->format)return 2;
-    Media m={.sector=(uint32_t)strtoul(argv[3],NULL,10),.bytes=128ull*1024u*1024u};
+    Media m={.sector=(uint32_t)strtoul(argv[3],NULL,10),.bytes=256ull*1024u*1024u};
     uint32_t variant=2;
     m.fd=open(argv[2],O_CREAT|O_EXCL|O_NOFOLLOW|O_RDWR,0600);
     if(m.fd<0)return 2;
@@ -164,6 +164,36 @@ int main(int argc,char **argv)
     CHECK(!core->mount(&ro,&mount,&info));
     CHECK(core->read(mount,"/tail",0,got,1)==IFS_FS_NOT_FOUND);
     CHECK(!core->unmount(mount));
+    CHECK(!core->mount(&h,&mount,&info));
+    for(unsigned i=0;i<31;i++){
+        char item[]="/EXTRA!";
+        item[6]=(char)('!'+i);
+        if(item[6]=='/'||item[6]==':')continue;
+        CHECK(!core->create(mount,item,IFS_FS_ENTRY_FILE));
+        CHECK(!core->write(mount,item,0,item,7));
+    }
+    CHECK(!core->create(mount,"/huge",IFS_FS_ENTRY_FILE));
+    for(unsigned j=0;j<96;j++){
+        src[0]=(uint8_t)j;
+        CHECK(!core->write(mount,"/huge",(uint64_t)j<<20,src,1u<<20));
+    }
+    CHECK(!core->sync(mount));
+    CHECK(!vol->check(mount,0,&count)&&!count);
+    CHECK(!core->unmount(mount));
+    CHECK(!core->mount(&ro,&mount,&info));
+    for(unsigned j=0;j<96;j++){
+        src[0]=(uint8_t)j;
+        CHECK(!core->read(mount,"/huge",(uint64_t)j<<20,got,1u<<20));
+        CHECK(!memcmp(got,src,1u<<20));
+    }
+    for(unsigned i=0;i<31;i++){
+        char item[]="/EXTRA!";
+        item[6]=(char)('!'+i);
+        if(item[6]=='/'||item[6]==':')continue;
+        CHECK(!core->read(mount,item,0,got,7)&&!memcmp(got,item,7));
+    }
+    CHECK(!core->unmount(mount));
+    printf("FOS sector %u 29 extra entries, 96 MiB multi-descriptor remount PASS\n",m.sector);
     printf("FOS SYS_FREE bitmap format and ownership validation sector %u PASS\n",m.sector);
     result=0;
 done:

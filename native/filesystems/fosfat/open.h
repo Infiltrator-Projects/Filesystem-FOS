@@ -32,6 +32,7 @@ static int format_impl(const IfsFsHostRuntimeV2 *h,uint32_t variant,const char *
     release(&v,map);
     unsigned dirty=0;
     if(!rc)rc=inspect(&v,&s,&dirty);
+    release_runs(&v,&s);
     return rc?rc:dirty?IFS_FS_CORRUPT:0;
 }
 static int profile(IfsFsFormatProfileV2 *p)
@@ -57,11 +58,11 @@ static int prepare_mount(Volume *v)
     if(be32(z+60)!=v->chk)return writer?IFS_FS_ACCESS:0;
     State *s=reserve(v,sizeof(State));if(!s)return IFS_FS_NO_MEMORY;
     rc=inspect(v,s,&v->dirty);
-    if(rc)release(v,s);else v->state=s;
+    if(rc)discard(v,s);else v->state=s;
     return rc;
 }
 static void close_data(Volume *v)
-{release(v,v->state);release(v,v->plan);release(v,v->cache);}
+{discard(v,v->state);release(v,v->plan);release(v,v->cache);}
 #define SESSION_CALL(fn,args,call) static int fn args{ \
     if(!enter())return IFS_FS_BUSY; \
     Volume *v=mounted(h);return leave(v?(call):IFS_FS_INVALID);}

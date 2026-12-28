@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 static int collect(const Volume *v,uint32_t start,uint32_t n,uint32_t length,void *ctx)
-{(void)length;(void)v;return add_run(ctx,BOOT+start,n);}
+{(void)length;return add_run(v,ctx,BOOT+start,n);}
 static int inspect(Volume *v,State *s,unsigned *dirty)
 {
     zero(s,sizeof(*s));geometry(v,s);
@@ -19,7 +19,7 @@ static int inspect(Volume *v,State *s,unsigned *dirty)
             if(files==FILES)return IFS_FS_UNSUPPORTED;
             File *f=s->file+files;
             rc=name(e,f->name,&f->len);if(rc)return rc;
-            if(!legal(f->name,f->len)||e[16]!=1||be32(e+54)>MAX_DATA*B)return IFS_FS_UNSUPPORTED;
+            if(!legal(f->name,f->len)||e[16]!=1||be32(e+54)>(s->end-s->first)*B)return IFS_FS_UNSUPPORTED;
             for(unsigned k=0;k<files;k++)if(s->file[k].len==f->len&&
                 eq(s->file[k].name,f->name,f->len))return IFS_FS_CORRUPT;
             f->desc=be32(e+50);f->size=be32(e+54);f->slot=i*4+j;
@@ -54,16 +54,16 @@ static int check_impl(Volume *v,uint32_t flags,uint64_t *errors)
         const File *a=old->file+i;if(!a->len)continue;
         unsigned j=0;
         while(j<FILES&&(!s->file[j].len||s->file[j].slot!=a->slot))j++;
-        if(j==FILES||!same(a,s->file+j,sizeof(*a)))rc=IFS_FS_CORRUPT;
+        if(j==FILES||!equal_file(a,s->file+j))rc=IFS_FS_CORRUPT;
     }
     if(rc==IFS_FS_CORRUPT)*errors=1;
-    release(v,s);return rc;
+    discard(v,s);return rc;
 }
 static int commit_state(Volume *v,State *s)
 {
     const State *old=v->state;
     unsigned changed=FILES;
-    for(unsigned i=0;i<FILES;i++)if(!same(old->file+i,s->file+i,sizeof(File))){
+    for(unsigned i=0;i<FILES;i++)if(!equal_file(old->file+i,s->file+i)){
         if(changed!=FILES)return IFS_FS_CORRUPT;
         changed=i;
     }
@@ -71,7 +71,7 @@ static int commit_state(Volume *v,State *s)
     File *f=s->file+changed;const File *prev=old->file+changed;
     f->desc=0;
     unsigned n=descriptors(f);
-    if(n>BD_LIMIT)return IFS_FS_NO_SPACE;
+    if(n>DESCRIPTION_BLOCKS)return IFS_FS_NO_SPACE;
     if(n){
         for(unsigned d=FREE_MAP+s->mapblocks;d+n<=s->first-BOOT;d++){
             unsigned j=0;
@@ -113,7 +113,7 @@ static int recover_impl(Volume *v,uint32_t flags,uint64_t *count)
     State *s=reserve(v,sizeof(*s));if(!s)return IFS_FS_NO_MEMORY;
     unsigned dirty=0;
     int rc=inspect(v,s,&dirty);
-    if(!rc&&(!dirty||!same(v->state,s,sizeof(*s))))rc=IFS_FS_CORRUPT;
+    if(!rc&&(!dirty||!equal_state(v->state,s)))rc=IFS_FS_CORRUPT;
     uint8_t *p=NULL;
     if(!rc){p=reserve(v,s->mapblocks*B);if(!p)rc=IFS_FS_NO_MEMORY;}
     if(!rc)rc=bitmap(v,s,p);
@@ -121,7 +121,7 @@ static int recover_impl(Volume *v,uint32_t flags,uint64_t *count)
     if(!rc)rc=barrier(v);
     if(!rc)rc=catalogue(v,s,bucket("SYS_FREE",8),0,0);
     if(!rc)rc=barrier(v);
-    release(v,p);release(v,s);
+    release(v,p);discard(v,s);
     if(!rc){v->dirty=0;uint64_t errors;rc=check_impl(v,0,&errors);}
     if(!rc)*count=1;
     return rc;
