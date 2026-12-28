@@ -13,33 +13,28 @@
 - Treat any discovered incompatibility as a defect, even after a stable release. Keep implementation completion, original-system interoperability and release status distinct; explicitly record unverified scope and do not claim full compatibility before it is demonstrated.
 
 
-> **Canonical naming — Smaky FOS.** This repository is named Filesystem-FOS after the native filesystem; Fosfat/libfosfat is the historical decoder/source reference, not the filesystem name. The existing code and build still use legacy `fosfat` / `FOSFAT.so` identifiers and the Fosfat documentation paths. These are retained as accurate references to current source and historical artifacts until code, package and consumer identities are migrated. Renaming the repository does not expand its current read-only implementation or qualification.
+> **Canonical naming — Smaky FOS.** This repository is named Filesystem-FOS after the native filesystem; Fosfat/libfosfat is the historical decoder/source reference, not the filesystem name. The existing code and build still use legacy `fosfat` / `FOSFAT.so` identifiers and the Fosfat documentation paths. These are retained as accurate references to current source and historical artifacts until code, package and consumer identities are migrated.
 
-## 1. Purpose and format scope
+## Native Common V2 hard disk profile
 
-Smaky filesystem, using the Fosfat decoder as the central source baseline. This repository is the designated independent implementation home for InfiltratorOS. **Independent read-only Common V2 development provider. v0.1.0 runtime release published.**
+The standalone `FOSFAT.so` keeps the consumer ID `fosfat`. It reads Smaky FOS floppy and hard disk directories, multi-descriptor files and fragmented tranches. Read-only foreign media retain the historic name presentation. The writer requires exclusive access to the indexed hard disk layout below. Unknown geometries, encoded payloads, links and foreign catalogues cannot be modified.
 
-## 2. On-disk architecture and invariants
+The format operation creates a single 16 MiB to 2 GiB hard disk in 4 KiB increments, with a 32-sector boot area and 256-byte Smaky sectors. Data allocations start on 512-byte pairs. The final tranche occupies exactly the native sectors needed. SYS_LIST uses 31 hash groups with four slots per group and 62 list blocks. Two system records occupy one slot each in their groups. There is room for 20 ordinary root files, subject to hash group capacity, with ASCII names up to 16 bytes, 64 MiB per file, 96 runs and 32 description blocks per file. Lookup folds ASCII case and enumeration preserves the spelling on creation.
 
-Disk geometry, native directory and file records, block chains and format metadata must be decoded by the native engine. The historical FUSE adapter is not a production filesystem authority. The initial reader implements the subset described below.
+The module supports create, rename, overwrite, truncate, remove, explicit sync, readback, volume and allocation queries, consistency checking, relocation and recovery. It buffers up to 2 MiB of sequential writes. Flush or unmount to commit them. Directory creation, original-machine boot, writing arbitrary historic media and recovery from torn sectors or interruption between the two catalogue writes of a cross-group rename remain unqualified.
 
-## 3. Common V2 implementation and capabilities
+The installed files are `/System/Filesystems/FOSFAT.so` and `/System/Resources/Documentation/Filesystem-Fosfat.pdf`. See the [current format notes](docs/Fosfat-TECHNICAL-REFERENCE.md) for the allocation rules.
 
-Native Smaky FOS reader: floppy/hard-disk geometry, checked BD/BL chains, fragmented files, nested directories, ASCII names and volume label. Encoded entries remain enumerable but encoded reads are refused. No allocation query; zero mount free bytes is not a measured free-space count. Hosted and import-free freestanding builds share the native engine and export `infiltrator_filesystem_api_v2`.
+## Evidence
 
-## 4. Integrity, mutation, allocation and recovery
+- `make check` tests the original parser and the offline writer. Each transfer size (512 and 4096 bytes) runs both relocation policies with five injected flush failures each, followed by clean reopens, byte comparisons and a second recovery pass.
+- The original-image test compares payloads from the Smaky 400 boot floppy and HF24 disk. CI pins and verifies both archives.
+- `tests/exchange.sh` runs Fosfat's independent `fosread` on each created hard disk and compares all 16,515,075 bytes after edits and interrupted relocations. The reader is only a test dependency.
+- The package workflow runs the Defragmenter media worker against the extracted module. It checks fragmentation, every payload, deliberate corruption, free space, both relocation policies and fresh-process recovery.
 
-Mutation, formatting, check/repair and DEFRAG map/plan/execute/verify/recover require format-specific allocation and ordering invariants, exclusive writable host access and demonstrated interruption recovery. Until qualified, reject them before writing. Preserve native disk semantics and do not add a kernel or FUSE fallback as an alternative filesystem authority.
+The native images and independent extraction provide exchange evidence. Testing a Smaky OS mounting and changing these new volumes remains outstanding.
 
-## 5. Build, installation and release
-
-The target installation is `/System/Filesystems/FOSFAT.so` and `/System/Resources/Documentation/Filesystem-Fosfat.pdf`. [v0.1.0 runtime release](https://github.com/Infiltrator-Projects/Filesystem-FOS/releases/tag/v0.1.0) is published with the amd64 DEB and native RUN. Published release scope is distinct from subsequent main-branch changes and further qualification. With the pinned Common headers checked out under Libraries, use `make check` for development tests and `make carrier` for the hosted ELF containing its freestanding profile. These are development targets, not installable packages.
-
-## 6. Qualification and limitations
-
-[Passing exact-revision CI](https://github.com/Infiltrator-Projects/Filesystem-FOS/actions/runs/45972231768) at `4ece8bed7cdb39da35c8761ef23b5297ab0d39ca`. Constructed media only; historical Smaky media, MOS, non-ASCII names, link target decoding, allocation accounting and signed boot remain unqualified. Write, format, repair, defragmentation and additional operation and integration qualification remain outstanding.
-
-## 7. Technical references and provenance
+## Technical references and provenance
 
 - [Technical reference (PDF)](docs/Fosfat.pdf) — original-format technical reference as one integrated manual and [PDF stream source](docs/Fosfat.pdfstreams); not an operational manual.
 

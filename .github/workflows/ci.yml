@@ -176,4 +176,4 @@ jobs:
           test ! -e "$package_root/$pdf"
           test ! -e "$package_root/$so"
           test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
-          gh release create "v$version" --target "$GITHUB_SHA" --title "Fosfat v$version" --notes "Read-only Common V2 provider and reference PDF; exact-revision development and native build tests passed. Physical boot and unadvertised operations are not qualified." "dist/$deb" "$run"
+          gh release create "v$version" --target "$GITHUB_SHA" --title "Fosfat v$version" --notes "Smaky FOS Common V2 hard disk profile with native allocation, mutation, relocation and SYS_FREE recovery. Includes original-image tests, independent fosread extraction and packaged media qualification. Original OS writes and physical boot remain unverified." "dist/$deb" "$run"

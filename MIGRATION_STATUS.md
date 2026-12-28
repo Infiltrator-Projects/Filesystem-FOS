@@ -1,13 +1,20 @@
 # Smaky FOS development qualification
 
-[Published v0.1.0](https://github.com/Infiltrator-Projects/Filesystem-FOS/releases/tag/v0.1.0) contains the amd64 DEB and native RUN; further capability qualification remains separate. The published package retains the historical Fosfat artifact name until the Smaky FOS identity migration is completed.
+## Native Common V2 hard disk profile
 
-> **Canonical naming — Smaky FOS.** This repository is named Filesystem-FOS after the native filesystem; Fosfat/libfosfat is the historical decoder/source reference, not the filesystem name. The existing code and build still use legacy `fosfat` / `FOSFAT.so` identifiers and the Fosfat documentation paths. These are retained as accurate references to current source and historical artifacts until code, package and consumer identities are migrated. Renaming the repository does not expand its current read-only implementation or qualification.
+The standalone `FOSFAT.so` keeps the consumer ID `fosfat`. It reads Smaky FOS floppy and hard disk directories, multi-descriptor files and fragmented tranches. Read-only foreign media retain the historic name presentation. The writer requires exclusive access to the indexed hard disk layout below. Unknown geometries, encoded payloads, links and foreign catalogues cannot be modified.
 
-Native Smaky FOS reader: floppy/hard-disk geometry, checked BD/BL chains, fragmented files, nested directories, ASCII names and volume label. Encoded entries remain enumerable but encoded reads are refused. No allocation query; zero mount free bytes is not a measured free-space count.
+The format operation creates a single 16 MiB to 2 GiB hard disk in 4 KiB increments, with a 32-sector boot area and 256-byte Smaky sectors. Data allocations start on 512-byte pairs. The final tranche occupies exactly the native sectors needed. SYS_LIST uses 31 hash groups with four slots per group and 62 list blocks. Two system records occupy one slot each in their groups. There is room for 20 ordinary root files, subject to hash group capacity, with ASCII names up to 16 bytes, 64 MiB per file, 96 runs and 32 description blocks per file. Lookup folds ASCII case and enumeration preserves the spelling on creation.
 
-[Passing hosted, freestanding and sanitizer CI](https://github.com/Infiltrator-Projects/Filesystem-FOS/actions/runs/45972231768) at `4ece8bed7cdb39da35c8761ef23b5297ab0d39ca`.
+The module supports create, rename, overwrite, truncate, remove, explicit sync, readback, volume and allocation queries, consistency checking, relocation and recovery. It buffers up to 2 MiB of sequential writes. Flush or unmount to commit them. Directory creation, original-machine boot, writing arbitrary historic media and recovery from torn sectors or interruption between the two catalogue writes of a cross-group rename remain unqualified.
 
-Constructed media only; historical Smaky media, MOS, non-ASCII names, link target decoding, allocation accounting and signed boot remain unqualified.
+## Evidence
 
-No mutation, formatting, repair, defragmentation or production release is qualified. The BOOT development matrix separately tests its embedded firmware carrier and namespace reads; matrix inclusion alone is not a successful run or signed firmware boot evidence.
+- `make check` tests the original parser and the offline writer. Each transfer size (512 and 4096 bytes) runs both relocation policies with five injected flush failures each, followed by clean reopens, byte comparisons and a second recovery pass.
+- The original-image test compares payloads from the Smaky 400 boot floppy and HF24 disk. CI pins and verifies both archives.
+- `tests/exchange.sh` runs Fosfat's independent `fosread` on each created hard disk and compares all 16,515,075 bytes after edits and interrupted relocations. The reader is only a test dependency.
+- The package workflow runs the Defragmenter media worker against the extracted module. It checks fragmentation, every payload, deliberate corruption, free space, both relocation policies and fresh-process recovery.
+
+The native images and independent extraction provide exchange evidence. Testing a Smaky OS mounting and changing these new volumes remains outstanding.
+
+[Original reader CI](https://github.com/Infiltrator-Projects/Filesystem-FOS/actions/runs/45972231768) at `4ece8bed7cdb39da35c8761ef23b5297ab0d39ca`.
