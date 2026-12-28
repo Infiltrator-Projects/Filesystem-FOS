@@ -86,10 +86,9 @@ static void discard(const Volume *v,State *s)
 }
 static int equal_file(const File *a,const File *b)
 {
-    File x=*a,y=*b;
-    x.run=y.run=NULL;
-    x.capacity=y.capacity=0;
-    return same(&x,&y,sizeof(x))&&(!a->count||same(a->run,b->run,a->count*sizeof(Run)));
+    return a->len==b->len&&a->size==b->size&&a->slot==b->slot&&a->desc==b->desc&&
+           a->count==b->count&&same(a->name,b->name,a->len)&&same(a->stamp,b->stamp,6)&&
+           (!a->count||same(a->run,b->run,a->count*sizeof(Run)));
 }
 static int equal_state(const State *a,const State *b)
 {

@@ -172,6 +172,10 @@ int main(int argc,char **argv)
         CHECK(!core->create(mount,item,IFS_FS_ENTRY_FILE));
         CHECK(!core->write(mount,item,0,item,7));
     }
+    CHECK(!core->create(mount,"/manyruns",IFS_FS_ENTRY_FILE));
+    CHECK(!core->write(mount,"/manyruns",0,src,1u<<20));
+    for(unsigned j=0;j<120;j++)
+        CHECK(!core->write(mount,"/manyruns",1024+j*8192,"Q",1));
     CHECK(!core->create(mount,"/huge",IFS_FS_ENTRY_FILE));
     for(unsigned j=0;j<96;j++){
         src[0]=(uint8_t)j;
@@ -180,6 +184,11 @@ int main(int argc,char **argv)
     CHECK(!vol->check(mount,0,&count)&&!count);
     CHECK(!core->unmount(mount));
     CHECK(!core->mount(&ro,&mount,&info));
+    IfsFsExtentV2 spans[100];
+    unsigned nspans=0;
+    CHECK(!d->map(mount,"/manyruns",0,spans,100,&nspans)&&nspans==100);
+    for(unsigned j=0;j<120;j++)
+        CHECK(!core->read(mount,"/manyruns",1024+j*8192,got,1)&&got[0]=='Q');
     for(unsigned j=0;j<96;j++){
         src[0]=(uint8_t)j;
         CHECK(!core->read(mount,"/huge",(uint64_t)j<<20,got,1u<<20));
@@ -192,7 +201,7 @@ int main(int argc,char **argv)
         CHECK(!core->read(mount,item,0,got,7)&&!memcmp(got,item,7));
     }
     CHECK(!core->unmount(mount));
-    printf("FOS sector %u 29 extra entries, 96 MiB multi-descriptor remount PASS\n",m.sector);
+    printf("FOS sector %u 29 extra entries, 100+ runs, 96 MiB multi-descriptor remount PASS\n",m.sector);
     printf("FOS SYS_FREE bitmap format and ownership validation sector %u PASS\n",m.sector);
     result=0;
 done:
