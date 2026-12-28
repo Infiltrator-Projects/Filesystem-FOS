@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-name: Fosfat Common V2 development qualification
+name: Smaky FOS native media qualification
 on:
   push:
     branches: [main]
@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 jobs:
-  read-only:
+  native:
     runs-on: [self-hosted, Linux, X64, linux-native]
     steps:
       - uses: actions/checkout@v4
@@ -29,8 +29,73 @@ jobs:
           make clean
           make CFLAGS="-O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer" check
 
+  media:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Infiltrator-Projects/Libraries
+          ref: 7144c0112fef8938c61a75549ba0ca692bb97206
+          path: Libraries
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Infiltrator-Projects/Defragmenter
+          ref: 8c258ea4aa5eb0961a244509be7c7c6a00f64570
+          submodules: recursive
+          path: consumer
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Skywalker13/Fosfat
+          ref: 289c7eb838dd5e6305c98f09aa375746a6043d86
+          path: oracle
+          persist-credentials: false
+      - name: Build independent FOS reader for tests only
+        run: cd oracle && ./configure --disable-fosmount && make -j2
+      - name: Exercise the extracted package with the actual Defragmenter media worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          sh scripts/build-release.sh portable dist
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          dpkg-deb -x "dist/infiltrator-filesystem-fosfat_$(cat VERSION)_amd64.deb" "$work"
+          export IFS_TEST_MODULE_PARENT="$work/System"
+          module="$IFS_TEST_MODULE_PARENT/Filesystems/FOSFAT.so"
+          cmp build/FOSFAT.so "$module"
+          bash tests/check-single-driver.sh "$module"
+          sha256sum "$module"
+          make build/test_offline
+          LD_LIBRARY_PATH="$PWD/oracle/libfosfat:$PWD/oracle/libfosgra" sh tests/exchange.sh build/test_offline "$module" oracle/tools/fosread
+          cd consumer/defragger
+          common=$PWD/shared/infiltratr-common
+          sed "s/@DEFRAGMENTER_PACKAGE_VERSION@/$(cat VERSION)/" src/core/version.h.in > "$work/version.h"
+          # The consumer's testing switch selects a private module directory.
+          # All corpus, mutation and interruption code is the upstream worker.
+          cc -O2 -D_GNU_SOURCE -D_FILE_OFFSET_BITS=64 -DIFS_MODULE_TESTING \
+            -Itest_media -Inative -Isrc/core -I"$work" -I"$common/include" \
+            -ffunction-sections -fdata-sections -Wl,--gc-sections \
+            tests/test_test_media_raw.c tests/test_media_catalogue_fixture.c \
+            test_media/test_media_{raw,core,common_v2,reserved}.c \
+            native/filesystem_module_host.c src/core/ld_*.c \
+            "$common"/src/{arithmetic,core,token,posix,posix_io,posix_path,filesystem_module_loader,format,escape,posix_numeric}.c \
+            -o "$work/media" -lpthread -lcrypto -ldl -lm
+          for op in preflight preflight-corpus; do "$work/media" "$op" fosfat; done
+          for op in qualify-create verify verify-corruption qualify-defrag; do
+            "$work/media" "$op" fosfat "$work/corpus.img"
+          done
+          "$work/media" qualify-create fosfat "$work/growth.img"
+          "$work/media" qualify-growth fosfat "$work/growth.img"
+          "$work/media" preflight-mutations fosfat
+          "$work/media" qualify-recovery fosfat
+
   publish:
-    needs: read-only
+    needs: [native, media]
     if: github.ref == 'refs/heads/main'
     runs-on: [self-hosted, Linux, X64, linux-native]
     permissions:

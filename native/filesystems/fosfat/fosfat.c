@@ -115,7 +115,7 @@ static int bl(const Volume*v,uint32_t start,uint32_t run,uint32_t size,void*ctx)
             if(!e[0]||!(flags&3)||(e[16]&0xf8))continue;
             Entry x={0};rc=name(e,x.node.rawname,&x.length);if(rc)return rc;
             copy(x.name,x.node.rawname,x.length+1);
-            for(uint32_t k=0;k<x.length;++k)x.name[k]=(char)lower((uint8_t)x.name[k]);
+            if(!v->state)for(uint32_t k=0;k<x.length;++k)x.name[k]=(char)lower((uint8_t)x.name[k]);
             x.node.id=be32(e+50);x.node.bytes=be32(e+54);x.node.blocks=be32(e+22);x.node.flags=flags;
             x.node.type=flags&0x1000?IFS_FS_ENTRY_DIRECTORY:flags&0x1000000?IFS_FS_ENTRY_LINK:IFS_FS_ENTRY_FILE;
             if((!x.node.id&&(x.node.bytes||x.node.blocks||x.node.type!=IFS_FS_ENTRY_FILE))||x.node.id>=v->blocks||x.node.id==s->dir->id)return IFS_FS_CORRUPT;

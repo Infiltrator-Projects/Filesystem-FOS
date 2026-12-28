@@ -87,6 +87,11 @@ int main(int argc,char **argv)
     CHECK(vol->format(&h,variant,NULL,0)==IFS_FS_BUSY);
     static uint8_t src[16515075],got[16515075];
     for(unsigned j=0;j<sizeof(src);j++)src[j]=(uint8_t)((j>>12)^j^0xa5);
+    CHECK(!core->create(mount,"/MiXeD",IFS_FS_ENTRY_FILE));
+    char name[32];
+    IfsFsEntryV2 e={.structure_bytes=sizeof(e),.name_capacity=sizeof(name),.name=name};
+    CHECK(!core->directory_entry(mount,"/",0,&e)&&!strcmp(name,"MiXeD"));
+    CHECK(!core->remove(mount,"/mixed"));
     CHECK(!core->create(mount,"/large",IFS_FS_ENTRY_FILE));
     CHECK(!core->write(mount,"/large",0,src,4096));
     CHECK(!core->create(mount,"/blocker",IFS_FS_ENTRY_FILE));
