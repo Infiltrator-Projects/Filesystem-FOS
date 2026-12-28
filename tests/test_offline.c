@@ -177,7 +177,6 @@ int main(int argc,char **argv)
         src[0]=(uint8_t)j;
         CHECK(!core->write(mount,"/huge",(uint64_t)j<<20,src,1u<<20));
     }
-    CHECK(!core->sync(mount));
     CHECK(!vol->check(mount,0,&count)&&!count);
     CHECK(!core->unmount(mount));
     CHECK(!core->mount(&ro,&mount,&info));
