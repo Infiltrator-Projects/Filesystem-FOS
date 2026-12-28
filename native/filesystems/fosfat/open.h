@@ -41,7 +41,7 @@ static int profile(IfsFsFormatProfileV2 *p)
         .flags=IFS_FS_FORMAT_REQUIRE_CHECK|IFS_FS_FORMAT_ACCEPTS_LABEL,
         .format_variant=2,.probe_variant=2,.layout=IFS_FS_LAYOUT_MULTI_EXTENT,
         .minimum_bytes=16u<<20,.recommended_bytes=256u<<20,.maximum_bytes=UINT64_C(2)<<30,
-        .exact_block_bytes=B};
+        .exact_block_bytes=2*B};
     return 0;
 }
 static const IfsFsFormatProfileOpsV2 format_ops={

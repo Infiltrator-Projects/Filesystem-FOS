@@ -39,7 +39,7 @@ static int plan_impl(Volume *v,const char *path,uint32_t policy,void **out)
     for(unsigned i=0;!rc&&i<FILES;i++){
         File *f=s->file+i;
         if(!f->size||(only>=0&&(unsigned)only!=i))continue;
-        unsigned n=blocks(f->size),gap=policy?(n+9)/10:0;
+        unsigned n=blocks(f->size),gap=policy?2*((n+19)/20):0;
         unsigned b=f->run[0].at;
         unsigned move=f->count!=1||!vacant(s,q,b+n,gap);
         if(move){

@@ -246,7 +246,7 @@ static int drain(Volume *v);
 #include "relocate.h"
 static void info(const Volume *v,IfsFsVolumeInfoV2 *o)
 {*o=(IfsFsVolumeInfoV2){.structure_bytes=sizeof(*o),.variant=v->variant,.max_name_bytes=MAX_NAME,
-.block_bytes=256,.total_bytes=v->host.volume_bytes,.free_bytes=v->state?(uint64_t)((State*)v->state)->free*B:0};}
+.block_bytes=v->state?2*B:B,.total_bytes=v->host.volume_bytes,.free_bytes=v->state?(uint64_t)((State*)v->state)->free*B:0};}
 static int probe_impl(const IfsFsHostRuntimeV2 *h,uint32_t *variant)
 {if(!variant)return IFS_FS_INVALID;Volume v={0};int rc=discover(h,&v);if(!rc)*variant=v.variant;dispose(&v);return rc;}
 static int mount_impl(const IfsFsHostRuntimeV2 *h,void **out,IfsFsVolumeInfoV2 *o)

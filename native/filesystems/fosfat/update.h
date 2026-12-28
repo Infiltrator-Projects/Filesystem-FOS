@@ -106,10 +106,12 @@ static unsigned conflict_end(const State *s,const Plan *q,unsigned b,unsigned n)
 }
 static unsigned choose(const State *s,const Plan *q,unsigned n)
 {
-    unsigned b=s->first;
+    /* One I/O unit is a pair of 256-byte FOS sectors.  The last
+     * partial unit is charged only for the sectors actually owned. */
+    unsigned b=(s->first+1u)&~1u;
     while(b<s->end&&n<=s->end-b){
         unsigned next=conflict_end(s,q,b,n);if(!next)return b;
-        b=next;
+        b=(next+1u)&~1u;
     }
     return 0;
 }
@@ -132,6 +134,8 @@ static int replace(Volume *v,unsigned i,uint64_t at,const uint8_t *src,
     unsigned total=blocks(size);
     unsigned first=dest?0:(unsigned)((at>old->size?old->size:at)/B);
     unsigned end=dest?total:blocks((unsigned)(at+n));
+    first&=~1u;
+    if(end<total)end=(end+1u)&~1u;
     if(size<old->size)first=end=total;
     if(end>total||first>end)return IFS_FS_INVALID;
     unsigned count=end-first,start=dest?dest:count?choose(before,NULL,count):0;
