@@ -24,8 +24,13 @@ build/test_fosfat: tests/test_fosfat.c Makefile
 build/test_original: tests/test_original.c Makefile
 	mkdir -p build
 	$(CC) $(BASE) $(CFLAGS) -o $@ $< -ldl
-check: all build/test_fosfat build/test_original
+build/test_offline: tests/test_offline.c Makefile
+	mkdir -p build
+	$(CC) $(BASE) $(CFLAGS) -o $@ $< -ldl
+check: all build/test_fosfat build/test_original build/test_offline
 	build/test_fosfat ./build/FOSFAT.so
+	@set -e; d=$$(mktemp -d); trap 'rm -rf "$$d"' EXIT; \
+	for s in 512 4096; do build/test_offline ./build/FOSFAT.so "$$d/test-$$s.img" $$s; done
 clean:
 	rm -rf build
 

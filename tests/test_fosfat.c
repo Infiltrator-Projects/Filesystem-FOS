@@ -48,7 +48,7 @@ int main(int argc,char**argv)
     IfsFsModuleApiEntryV2 entry_;*(void**)(&entry_)=dlsym(lib,IFS_FS_COMMON_EXPORT_V2);assert(entry_);
     const IfsFsModuleApiV2*api=entry_();assert(ifs_fs_api_v2_valid(api,"fosfat"));
     const IfsFsCoreOpsV2*core=(const void*)ifs_fs_group_v2(api,IFS_FS_GROUP_CORE);
-    const IfsFsVolumeOpsV2*vol=(const void*)ifs_fs_group_v2(api,IFS_FS_GROUP_VOLUME);assert(core&&vol&&!core->write&&!vol->query);
+    const IfsFsVolumeOpsV2*vol=(const void*)ifs_fs_group_v2(api,IFS_FS_GROUP_VOLUME);assert(core&&vol&&core->write&&vol->query&&core->header.capabilities==IFS_FS_CORE_ALL);
     for(boot=16;boot<=32;boot*=2)for(sector=512;sector<=4096;sector*=8){
         fixture();IfsFsHostRuntimeV2 h={.abi_version=2,.structure_bytes=sizeof h,.capabilities=IFS_FS_HOST_READ_ONLY,
           .volume_bytes=sizeof disk,.logical_sector_bytes=sector,.physical_sector_bytes=sector,.maximum_transfer_bytes=4096,

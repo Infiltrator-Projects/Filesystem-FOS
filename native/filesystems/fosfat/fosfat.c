@@ -11,7 +11,8 @@
 #include <stddef.h>
 #include <stdatomic.h>
 enum {B=256,MAX_NAME=16,SLOTS=8,MAX_BLOCKS=64*1024*1024,MAX_CHAIN=4096,MAX_ENTRIES=262144};
-typedef struct {IfsFsHostRuntimeV2 host;uint32_t boot,blocks,variant,chk,indexed;char label[17];uintptr_t token;} Volume;
+typedef struct {IfsFsHostRuntimeV2 host;uint32_t boot,blocks,variant,chk,indexed;char label[17];uintptr_t token;
+    void *state,*plan;unsigned dirty,buffered,file_id;uint8_t *cache;} Volume;
 typedef struct {uint32_t id,type,bytes,flags,blocks;char rawname[17];} Node;
 typedef struct {Node node;uint32_t length;char name[MAX_NAME+1];} Entry;
 static Volume slots[SLOTS];static uintptr_t generation;
@@ -237,23 +238,32 @@ static int discover(const IfsFsHostRuntimeV2*h,Volume*out)
 }
 static Volume *mounted(void *p)
 {if(p)for(unsigned i=0;i<SLOTS;++i)if(slots[i].token==(uintptr_t)p)return &slots[i];return NULL;}
+static int drain(Volume *v);
+#include "layout.h"
+#include "commit.h"
+#include "open.h"
+#include "update.h"
+#include "relocate.h"
 static void info(const Volume *v,IfsFsVolumeInfoV2 *o)
 {*o=(IfsFsVolumeInfoV2){.structure_bytes=sizeof(*o),.variant=v->variant,.max_name_bytes=MAX_NAME,
-.block_bytes=256,.total_bytes=(uint64_t)v->blocks*256,.free_bytes=0};}
+.block_bytes=256,.total_bytes=v->host.volume_bytes,.free_bytes=v->state?(uint64_t)((State*)v->state)->free*B:0};}
 static int probe_impl(const IfsFsHostRuntimeV2 *h,uint32_t *variant)
 {if(!variant)return IFS_FS_INVALID;Volume v={0};int rc=discover(h,&v);if(!rc)*variant=v.variant;dispose(&v);return rc;}
 static int mount_impl(const IfsFsHostRuntimeV2 *h,void **out,IfsFsVolumeInfoV2 *o)
 {
     if(!out||!o||o->structure_bytes<sizeof(*o))return IFS_FS_INVALID;
     *out=NULL;if(!ifs_fs_host_v2_valid(h))return IFS_FS_INVALID;
-    if(!(h->capabilities&IFS_FS_HOST_READ_ONLY))return IFS_FS_ACCESS;
+    int writer=!(h->capabilities&IFS_FS_HOST_READ_ONLY);
+    for(unsigned j=0;j<SLOTS;j++)if(slots[j].token&&
+       (writer||!(slots[j].host.capabilities&IFS_FS_HOST_READ_ONLY)))return IFS_FS_BUSY;
     unsigned i=0;while(i<SLOTS&&slots[i].token)++i;
     if(i==SLOTS||generation==UINTPTR_MAX)return IFS_FS_BUSY;
     int rc=discover(h,&slots[i]);if(rc)return rc;
+    rc=prepare_mount(&slots[i]);if(rc){dispose(&slots[i]);return rc;}
     slots[i].token=++generation;*out=(void *)slots[i].token;info(&slots[i],o);return IFS_FS_OK;
 }
 static int unmount_impl(void *p)
-{Volume *v=mounted(p);if(!v)return IFS_FS_INVALID;dispose(v);return IFS_FS_OK;}
+{Volume *v=mounted(p);if(!v)return IFS_FS_INVALID;int rc=drain(v);close_data(v);dispose(v);return rc;}
 static int resolve(const Volume *v,const char *path,Entry *out)
 {
     if(!path||*path!='/')return IFS_FS_INVALID;
@@ -278,11 +288,16 @@ static int emit(const Entry *e,IfsFsEntryV2 *o)
     copy(name,e->name,e->length+1);return IFS_FS_OK;
 }
 static int stat_impl(void *p,const char *path,IfsFsEntryV2 *o)
-{Volume *v=mounted(p);if(!v)return IFS_FS_INVALID;Entry e;int rc=resolve(v,path,&e);return rc?rc:emit(&e,o);}
+{Volume *v=mounted(p);if(!v)return IFS_FS_INVALID;int flush=drain(v);if(flush)return flush;Entry e;int rc=resolve(v,path,&e);return rc?rc:emit(&e,o);}
 static int list_impl(void *p,const char *path,uint32_t i,IfsFsEntryV2 *o)
-{Volume *v=mounted(p);if(!v)return IFS_FS_INVALID;Entry dir,e;int rc=resolve(v,path,&dir);if(!rc)rc=child(v,&dir.node,NULL,0,i,&e);return rc?rc:emit(&e,o);}
+{Volume *v=mounted(p);if(!v)return IFS_FS_INVALID;int flush=drain(v);if(flush)return flush;Entry dir,e;int rc=resolve(v,path,&dir);if(!rc)rc=child(v,&dir.node,NULL,0,i,&e);return rc?rc:emit(&e,o);}
 static int read_impl(void *p,const char *path,uint64_t at,void *out,uint32_t n)
-{Volume *v=mounted(p);if(!v)return IFS_FS_INVALID;Entry e;int rc=resolve(v,path,&e);if(rc)return rc;return e.node.type==IFS_FS_ENTRY_FILE?file_read(v,&e.node,at,out,n):IFS_FS_UNSUPPORTED;}
+{Volume *v=mounted(p);if(!v)return IFS_FS_INVALID;int flush=drain(v);if(flush)return flush;Entry e;int rc=resolve(v,path,&e);if(rc)return rc;if(v->state&&e.node.type==IFS_FS_ENTRY_FILE){
+    unsigned len;int i=lookup(v->state,path,&len);if(i<0)return IFS_FS_NOT_FOUND;
+    const File *f=((const State *)v->state)->file+i;
+    if((!out&&n)||at>f->size||n>f->size-at)return IFS_FS_INVALID;
+    return payload(v,f,(unsigned)at,out,n);
+}return e.node.type==IFS_FS_ENTRY_FILE?file_read(v,&e.node,at,out,n):IFS_FS_UNSUPPORTED;}
 
 static int label_impl(void*p,char*out,uint32_t cap,uint32_t*n)
 {
@@ -300,13 +315,31 @@ WRAP(stat_path,(void*p,const char*s,IfsFsEntryV2*o),stat_impl(p,s,o))
 WRAP(list_path,(void*p,const char*s,uint32_t i,IfsFsEntryV2*o),list_impl(p,s,i,o))
 WRAP(read_path,(void*p,const char*s,uint64_t a,void*b,uint32_t n),read_impl(p,s,a,b,n))
 WRAP(label_path,(void*p,char*s,uint32_t c,uint32_t*n),label_impl(p,s,c,n))
-static const IfsFsCoreOpsV2 core={.header={2,sizeof(core),IFS_FS_GROUP_CORE,0,IFS_FS_CORE_PROBE|IFS_FS_CORE_MOUNT|IFS_FS_CORE_STAT|IFS_FS_CORE_LIST|IFS_FS_CORE_READ},.probe=probe,.mount=mount,.unmount=unmount,.stat=stat_path,.directory_entry=list_path,.read=read_path};
-/* The format's free-space map is not decoded. Mount reports no proven
- * writable free bytes, and QUERY/ALLOCATION are deliberately absent. */
-static const IfsFsVolumeOpsV2 volume={.header={2,sizeof(volume),IFS_FS_GROUP_VOLUME,0,IFS_FS_VOLUME_LABEL_GET},.label=label_path};
+WRAP(format_volume,(const IfsFsHostRuntimeV2*h,uint32_t f,const char*l,uint32_t flags),format_impl(h,f,l,flags))
+static int query_impl(Volume *v,IfsFsVolumeInfoV2 *o)
+{
+    if(!o||o->structure_bytes<sizeof(*o))return IFS_FS_INVALID;
+    int rc=drain(v);if(!rc)info(v,o);return rc;
+}
+SESSION_CALL(mounted_query,(void*h,IfsFsVolumeInfoV2*o),query_impl(v,o))
+static const IfsFsCoreOpsV2 core={
+    .header={2,sizeof(core),IFS_FS_GROUP_CORE,0,IFS_FS_CORE_ALL},
+    .probe=probe,.mount=mount,.unmount=unmount,.stat=stat_path,.directory_entry=list_path,.read=read_path,
+    .create=create_file,.write=write_file,.truncate=truncate_file,.remove=remove_file,.rename=rename_file};
+static const IfsFsVolumeOpsV2 volume={
+    .header={2,sizeof(volume),IFS_FS_GROUP_VOLUME,0,IFS_FS_VOLUME_LABEL_GET|IFS_FS_VOLUME_QUERY|
+        IFS_FS_VOLUME_FORMAT|IFS_FS_VOLUME_CHECK|IFS_FS_VOLUME_REPAIR|IFS_FS_VOLUME_SYNC},
+    .query=mounted_query,.label=label_path,.format=format_volume,.check=check_volume,.repair=recover_volume,.sync=sync_volume};
 static const IfsFsGroupHeaderV2*group(uint32_t id,uint32_t lo,uint32_t hi)
-{if(lo>2||hi<2)return NULL;if(id==IFS_FS_GROUP_CORE)return &core.header;if(id==IFS_FS_GROUP_VOLUME)return &volume.header;return NULL;}
+{
+    if(lo>2||hi<2)return NULL;
+    if(id==IFS_FS_GROUP_CORE)return &core.header;
+    if(id==IFS_FS_GROUP_VOLUME)return &volume.header;
+    if(id==IFS_FS_GROUP_FORMAT_PROFILE)return &format_ops.header;
+    if(id==IFS_FS_GROUP_DEFRAG)return &defrag_ops.header;
+    return id==IFS_FS_GROUP_ALLOCATION?&allocation_ops.header:NULL;
+}
 static const IfsFsModuleApiV2 api={.abi_version=2,.structure_bytes=sizeof(api),.format_id="fosfat",
     .runtime_profiles = IFS_FS_PROFILE_HOSTED | IFS_FS_PROFILE_FREESTANDING | IFS_FS_PROFILE_FIRMWARE,
-.group_mask=IFS_FS_GROUP_BIT(IFS_FS_GROUP_CORE)|IFS_FS_GROUP_BIT(IFS_FS_GROUP_VOLUME),.query_group=group};
+.group_mask=IFS_FS_GROUP_BIT(IFS_FS_GROUP_CORE)|IFS_FS_GROUP_BIT(IFS_FS_GROUP_VOLUME)|IFS_FS_GROUP_BIT(IFS_FS_GROUP_FORMAT_PROFILE)|IFS_FS_GROUP_BIT(IFS_FS_GROUP_DEFRAG)|IFS_FS_GROUP_BIT(IFS_FS_GROUP_ALLOCATION),.query_group=group};
 __attribute__((visibility("default")))const IfsFsModuleApiV2*infiltrator_filesystem_api_v2(void){return &api;}
