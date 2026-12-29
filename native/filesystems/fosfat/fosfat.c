@@ -7,6 +7,7 @@
  * libfosfat, a host filesystem, an external tool or a private ABI.
  */
 #include <infiltratr/filesystem_module_v2.h>
+#include <infiltratr/filesystem_partition_provider_v2.h>
 #include <stdint.h>
 #include <stddef.h>
 #include <stdatomic.h>
@@ -339,7 +340,10 @@ static const IfsFsGroupHeaderV2*group(uint32_t id,uint32_t lo,uint32_t hi)
     if(id==IFS_FS_GROUP_DEFRAG)return &defrag_ops.header;
     return id==IFS_FS_GROUP_ALLOCATION?&allocation_ops.header:NULL;
 }
-static const IfsFsModuleApiV2 api={.abi_version=2,.structure_bytes=sizeof(api),.format_id="fosfat",
+static const IfsPartitionModuleV2 api = {
+    {.abi_version=2,.structure_bytes=sizeof(IfsPartitionModuleV2),.format_id="fosfat",
     .runtime_profiles = IFS_FS_PROFILE_HOSTED | IFS_FS_PROFILE_FREESTANDING | IFS_FS_PROFILE_FIRMWARE,
-.group_mask=IFS_FS_GROUP_BIT(IFS_FS_GROUP_CORE)|IFS_FS_GROUP_BIT(IFS_FS_GROUP_VOLUME)|IFS_FS_GROUP_BIT(IFS_FS_GROUP_FORMAT_PROFILE)|IFS_FS_GROUP_BIT(IFS_FS_GROUP_DEFRAG)|IFS_FS_GROUP_BIT(IFS_FS_GROUP_ALLOCATION),.query_group=group};
-__attribute__((visibility("default")))const IfsFsModuleApiV2*infiltrator_filesystem_api_v2(void){return &api;}
+.group_mask=IFS_FS_GROUP_BIT(IFS_FS_GROUP_CORE)|IFS_FS_GROUP_BIT(IFS_FS_GROUP_VOLUME)|IFS_FS_GROUP_BIT(IFS_FS_GROUP_FORMAT_PROFILE)|IFS_FS_GROUP_BIT(IFS_FS_GROUP_DEFRAG)|IFS_FS_GROUP_BIT(IFS_FS_GROUP_ALLOCATION),.query_group=group},
+    IFS_PARTITION_PROVIDER_V2
+};
+__attribute__((visibility("default")))const IfsFsModuleApiV2*infiltrator_filesystem_api_v2(void){return &api.base;}

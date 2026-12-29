@@ -14,11 +14,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Infiltrator-Projects/Libraries
-          ref: 7144c0112fef8938c61a75549ba0ca692bb97206
+          ref: b30c84e3544629a14b84e9af04d61aa3161ee340
           path: Libraries
           persist-credentials: false
       - run: |
-          test "$(git hash-object Libraries/include/infiltratr/filesystem_module_v2.h)" = 90730b68a53ecf6a6e304c789501f29c17c728c7
+          test "$(git hash-object Libraries/include/infiltratr/filesystem_module_v2.h)" = 99227221dcdaedc2ad6fc61fc91945510ff0611b
           make check
           curl -fsSL --retry 3 https://raw.githubusercontent.com/SMUG-2-0/SmakyInfini-Sources/2b52eaf2658deee3b06a76077460fc86509937ed/Smaky400/binaries/400_BOOT.DI -o build/floppy.di
           curl -fsSL --retry 3 https://raw.githubusercontent.com/SMUG-2-0/smaky-apps/b0c909d366a92d486ad3559c1fde0187bc07dd01/_di/hf24_epsitec_dr_1991.08.27_toto.zip -o build/hard.zip
@@ -39,7 +39,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Infiltrator-Projects/Libraries
-          ref: 7144c0112fef8938c61a75549ba0ca692bb97206
+          ref: b30c84e3544629a14b84e9af04d61aa3161ee340
           path: Libraries
           persist-credentials: false
       - uses: actions/checkout@v4
@@ -105,7 +105,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Infiltrator-Projects/Libraries
-          ref: 7144c0112fef8938c61a75549ba0ca692bb97206
+          ref: b30c84e3544629a14b84e9af04d61aa3161ee340
           path: Libraries
           persist-credentials: false
       - name: Locate GitHub CLI or extract the distribution package for this job
