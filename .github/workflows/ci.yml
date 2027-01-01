@@ -65,8 +65,8 @@ jobs:
           work=$(mktemp -d)
           trap 'rm -rf "$work"' EXIT
           dpkg-deb -x "dist/filesystem-fosfat_$(cat VERSION)_amd64.deb" "$work"
-          export IFS_TEST_MODULE_PARENT="$work/System"
-          module="$IFS_TEST_MODULE_PARENT/Filesystems/FOSFAT.so"
+          export IFS_TEST_MODULE_PARENT="$work/System/Libraries"
+          module="$IFS_TEST_MODULE_PARENT/Filesystems/Fosfat.so"
           cmp build/FOSFAT.so "$module"
           bash tests/check-single-driver.sh "$module"
           sha256sum "$module"
@@ -148,8 +148,8 @@ jobs:
           chmod +x "$run"
           "$run" --profile aggressive --system-package-mode --build-only --output "$work/native"
           deb="filesystem-fosfat_${version}_amd64.deb"
-          pdf="System/Resources/Documentation/Filesystem-Fosfat.pdf"
-          so="System/Filesystems/FOSFAT.so"
+          pdf="System/Resources/Manuals/Filesystems/Fosfat.pdf"
+          so="System/Libraries/Filesystems/Fosfat.so"
           for package in "dist/$deb" "$work/native/$deb"; do
             test "$(dpkg-deb -f "$package" Package)" = 'filesystem-fosfat'
             test "$(dpkg-deb -f "$package" Version)" = "$version"

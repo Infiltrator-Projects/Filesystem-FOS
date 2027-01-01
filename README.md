@@ -44,7 +44,7 @@ The format operation creates a single 16 MiB to 2 GiB hard disk in 4 KiB increme
 
 The module supports create, rename, overwrite, truncate, remove, explicit sync, readback, volume and allocation queries, consistency checking, relocation and recovery. It buffers up to 2 MiB of sequential writes. Flush or unmount to commit them. Directory creation, original-machine boot, writing arbitrary historic media and recovery from torn sectors or interruption between the two catalogue writes of a cross-group rename remain unqualified.
 
-The installed files are `/System/Filesystems/FOSFAT.so` and `/System/Resources/Documentation/Filesystem-Fosfat.pdf`. See the [current format notes](docs/Fosfat-TECHNICAL-REFERENCE.md) for the allocation rules.
+The installed files are `/System/Libraries/Filesystems/Fosfat.so` and `/System/Resources/Manuals/Filesystems/Fosfat.pdf`. See the [current format notes](docs/Fosfat-TECHNICAL-REFERENCE.md) for the allocation rules.
 
 ## Evidence
 
