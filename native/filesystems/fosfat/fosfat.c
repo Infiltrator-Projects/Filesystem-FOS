@@ -323,10 +323,33 @@ static int query_impl(Volume *v,IfsFsVolumeInfoV2 *o)
     int rc=drain(v);if(!rc)info(v,o);return rc;
 }
 SESSION_CALL(mounted_query,(void*h,IfsFsVolumeInfoV2*o),query_impl(v,o))
-static const IfsFsCoreOpsV2 core={
-    .header={2,sizeof(core),IFS_FS_GROUP_CORE,0,IFS_FS_CORE_ALL},
-    .probe=probe,.mount=mount,.unmount=unmount,.stat=stat_path,.directory_entry=list_path,.read=read_path,
-    .create=create_file,.write=write_file,.truncate=truncate_file,.remove=remove_file,.rename=rename_file};
+#include "filesystem_identity_v2.h"
+
+/* Find the fixed SYS_LIST description on either Smaky boot layout without
+ * walking its allocation chain. */
+static int identify_format_v2(const IfsFsHostRuntimeV2 *h)
+{
+    static const uint64_t offsets[] = { 4352u, 8448u };
+    uint8_t b[250];
+    for (unsigned i = 0; i < sizeof offsets / sizeof offsets[0]; ++i) {
+        int rc = ifs_id_read(h, offsets[i], b, sizeof b);
+        if (rc == IFS_FS_NOT_FOUND) continue;
+        if (rc) return rc;
+        if (ifs_id_be32(b+10) == 2u && ifs_id_be16(b+8) && ifs_id_be16(b+8) <= 42u &&
+            (ifs_id_be16(b+242) ? (b[194] && ifs_id_be16(b+242) <= ifs_id_be16(b+244)) :
+             (ifs_id_bytes(b+178, "sys_list", 8) && !b[186]))) return IFS_FS_OK;
+    }
+    return IFS_FS_NOT_FOUND;
+}
+
+static const IfsFsIdentityCoreV2 core={
+    {
+        .header={2,sizeof(core),IFS_FS_GROUP_CORE,0,IFS_FS_CORE_ALL},
+        .probe=probe,.mount=mount,.unmount=unmount,.stat=stat_path,.directory_entry=list_path,.read=read_path,
+        .create=create_file,.write=write_file,.truncate=truncate_file,.remove=remove_file,.rename=rename_file
+    },
+    IFS_FS_IDENTITY_TAG_V2, identify_format_v2
+};
 static const IfsFsVolumeOpsV2 volume={
     .header={2,sizeof(volume),IFS_FS_GROUP_VOLUME,0,IFS_FS_VOLUME_LABEL_GET|IFS_FS_VOLUME_QUERY|
         IFS_FS_VOLUME_FORMAT|IFS_FS_VOLUME_CHECK|IFS_FS_VOLUME_REPAIR|IFS_FS_VOLUME_SYNC},
@@ -334,7 +357,7 @@ static const IfsFsVolumeOpsV2 volume={
 static const IfsFsGroupHeaderV2*group(uint32_t id,uint32_t lo,uint32_t hi)
 {
     if(lo>2||hi<2)return NULL;
-    if(id==IFS_FS_GROUP_CORE)return &core.header;
+    if(id==IFS_FS_GROUP_CORE)return &core.base.header;
     if(id==IFS_FS_GROUP_VOLUME)return &volume.header;
     if(id==IFS_FS_GROUP_FORMAT_PROFILE)return &format_ops.header;
     if(id==IFS_FS_GROUP_DEFRAG)return &defrag_ops.header;
